@@ -10,19 +10,130 @@ from mifir_fields import (MIFIR_FIELDS, get_required_fields, get_conditional_fie
 from auto_mapper import AutoMapper
 from custom_fields import CustomField, CustomFieldManager, CustomFieldType, CustomFieldCategory
 from custom_only_xml_generator import CustomOnlyXMLGenerator
+from xml_data_validator import XMLDataValidator
 from datetime import datetime
 import io
 import json
 
 def main():
-    st.set_page_config(page_title="MiFIR RTS 22 Mapper", page_icon="🏦", layout="wide")
+    # Enhanced page configuration
+    st.set_page_config(
+        page_title="MiFIR RTS 22 Mapper", 
+        page_icon="🏦", 
+        layout="wide",
+        initial_sidebar_state="expanded"
+    )
     
-    st.title("🏦 MiFIR RTS 22 Field Mapper & XML Generator")
+    # Custom CSS for better styling
     st.markdown("""
-    **Map your trading data to MiFIR RTS 22 fields and generate compliant auth.016.001.01 XML**
+    <style>
+    .main-header {
+        background: linear-gradient(90deg, #1f4e79 0%, #2e5984 100%);
+        padding: 2rem;
+        border-radius: 10px;
+        margin-bottom: 2rem;
+        color: white;
+        text-align: center;
+    }
+    .main-header h1 {
+        color: white !important;
+        margin-bottom: 0.5rem;
+        font-size: 2.5rem;
+    }
+    .main-header p {
+        color: #e8f4fd;
+        font-size: 1.1rem;
+        margin-bottom: 0;
+    }
+    .workflow-steps {
+        background: #f8fafc;
+        padding: 1.5rem;
+        border-radius: 10px;
+        border-left: 4px solid #3b82f6;
+        margin: 1rem 0;
+    }
+    .status-card {
+        background: white;
+        padding: 1rem;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+        margin: 0.5rem 0;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .success-card {
+        background: #f0fdf4;
+        border-color: #22c55e;
+        color: #15803d;
+    }
+    .warning-card {
+        background: #fffbeb;
+        border-color: #f59e0b;
+        color: #d97706;
+    }
+    .error-card {
+        background: #fef2f2;
+        border-color: #ef4444;
+        color: #dc2626;
+    }
+    .field-section {
+        background: white;
+        padding: 1.5rem;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        margin: 1rem 0;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+    .field-header {
+        font-weight: 600;
+        color: #1e293b;
+        font-size: 1.1rem;
+        margin-bottom: 0.5rem;
+    }
+    .field-description {
+        color: #64748b;
+        font-size: 0.9rem;
+        margin-bottom: 1rem;
+    }
+    .metric-card {
+        background: white;
+        padding: 1rem;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+        text-align: center;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 8px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        background-color: #f8fafc;
+        border-radius: 8px;
+        padding: 0.5rem 1rem;
+        border: 1px solid #e2e8f0;
+    }
+    .stTabs [aria-selected="true"] {
+        background-color: #3b82f6;
+        color: white;
+    }
+    </style>
+    """, unsafe_allow_html=True)
     
-    📋 Upload CSV/Excel → 🔗 Map to MiFIR fields → 📄 Generate compliant XML
-    """)
+    # Professional header
+    st.markdown("""
+    <div class="main-header">
+        <h1>🏦 MiFIR RTS 22 Mapper</h1>
+        <p>Professional-grade transaction reporting for MiFIR compliance</p>
+        <p><strong>Generate compliant auth.016.001.01 XML from your trading data</strong></p>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    # Workflow overview
+    st.markdown("""
+    <div class="workflow-steps">
+        <h3>📋 Quick Start Workflow</h3>
+        <p><strong>1.</strong> Upload your CSV/Excel file &nbsp;→&nbsp; <strong>2.</strong> Map fields to MiFIR standards &nbsp;→&nbsp; <strong>3.</strong> Generate compliant XML</p>
+    </div>
+    """, unsafe_allow_html=True)
     
     # Add comprehensive help section
     with st.expander("📚 COMPREHENSIVE HELP GUIDE", expanded=False):
@@ -398,63 +509,160 @@ def main():
         - Buyer/seller logic is correct for your trades
         """)
         
-    st.markdown("---")
+    # Create sidebar for navigation and status
+    with st.sidebar:
+        st.markdown("### 📊 Project Status")
+        
+        # Status indicators
+        if 'df' not in st.session_state or st.session_state.get('df') is None:
+            st.markdown('<div class="status-card error-card">📄 No data uploaded</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div class="status-card success-card">📄 Data loaded successfully</div>', unsafe_allow_html=True)
+            
+        if 'field_mappings' not in st.session_state or len(st.session_state.get('field_mappings', {})) == 0:
+            st.markdown('<div class="status-card error-card">🔗 No field mappings</div>', unsafe_allow_html=True)
+        else:
+            mapped_count = len([v for v in st.session_state.field_mappings.values() if v and v != "None"])
+            st.markdown(f'<div class="status-card success-card">🔗 {mapped_count} fields mapped</div>', unsafe_allow_html=True)
+        
+        st.markdown("---")
+        st.markdown("### 📚 Quick Help")
+        st.info("💡 Start by uploading your CSV/Excel file, then use the Auto-Mapper to get field suggestions.")
+        
+        st.markdown("### 🎯 Key Features")
+        st.markdown("""
+        - **Auto-Mapping**: Intelligent field suggestions
+        - **Custom Fields**: Create your own fields
+        - **Schema Validation**: Ensures XML compliance
+        - **Export Options**: Save configurations
+        """)
     
-    # File upload
-    uploaded_file = st.file_uploader(
-        "Upload your trading data (CSV or Excel)", 
-        type=['csv', 'xlsx', 'xls'],
-        help="Upload your trading data file with transaction details"
-    )
+    # Main content area with improved file upload
+    st.markdown("## 📂 Step 1: Upload Your Data")
+    
+    # Enhanced file upload section
+    upload_container = st.container()
+    with upload_container:
+        col1, col2 = st.columns([2, 1])
+        
+        with col1:
+            uploaded_file = st.file_uploader(
+                "Choose your trading data file",
+                type=['csv', 'xlsx', 'xls'],
+                help="Supported formats: CSV, Excel (.xlsx, .xls)",
+                label_visibility="collapsed"
+            )
+        
+        with col2:
+            st.markdown("""
+            **📋 File Requirements:**
+            - CSV or Excel format
+            - Include column headers
+            - Transaction-level data
+            """)
     
     if uploaded_file is not None:
         try:
-            # Read file
-            if uploaded_file.name.endswith('.csv'):
-                df = pd.read_csv(uploaded_file)
-            else:
-                df = pd.read_excel(uploaded_file)
+            # Read file with progress indicator
+            with st.spinner("🔄 Loading your data..."):
+                if uploaded_file.name.endswith('.csv'):
+                    df = pd.read_csv(uploaded_file)
+                else:
+                    df = pd.read_excel(uploaded_file)
+                
+                # Fix data type issues for Streamlit display
+                for col in df.select_dtypes(include=['object']).columns:
+                    df[col] = df[col].astype(str)
+                
+                # Store in session state
+                st.session_state.df = df
             
-            # Fix data type issues for Streamlit display
-            # Convert all object columns to string to avoid Arrow serialization errors
-            for col in df.select_dtypes(include=['object']).columns:
-                df[col] = df[col].astype(str)
+            # Success message with metrics
+            st.markdown(f"""
+            <div class="status-card success-card">
+                <h4>✅ Data Successfully Loaded</h4>
+                <p><strong>File:</strong> {uploaded_file.name} | <strong>Rows:</strong> {len(df):,} | <strong>Columns:</strong> {len(df.columns)}</p>
+            </div>
+            """, unsafe_allow_html=True)
             
-            st.success(f"✅ File loaded: {len(df)} rows, {len(df.columns)} columns")
-            
-            # Show data preview
-            with st.expander("📊 View Data Preview", expanded=False):
-                st.dataframe(df.head(10))
-            
-            # Auto-mapper functionality
-            st.markdown("---")
-            st.subheader("🤖 Auto-Mapper")
-            
-            col1, col2, col3 = st.columns([1, 1, 1])
+            # Data overview with enhanced metrics
+            col1, col2, col3, col4 = st.columns(4)
             
             with col1:
-                if st.button("🚀 Auto-Suggest Field Mappings", type="primary", use_container_width=True):
-                    try:
-                        # Create auto-mapper and get suggestions
-                        with st.spinner("Analyzing your data..."):
-                            auto_mapper = AutoMapper(df)
-                            suggestions = auto_mapper.auto_suggest_mappings()
-                            confidence_scores = auto_mapper.get_confidence_score(suggestions)
-                            explanations = auto_mapper.get_mapping_explanations(suggestions)
-                        
-                        # Store in session state
-                        st.session_state.auto_suggestions = suggestions
-                        st.session_state.auto_confidence = confidence_scores
-                        st.session_state.auto_explanations = explanations
-                        
-                        st.success(f"✅ Auto-mapped {len(suggestions)} fields!")
-                        
-                        # Debug info
-                        st.info(f"🔍 Debug: Found {len(suggestions)} mappings, stored in session state")
-                        
-                    except Exception as e:
-                        st.error(f"❌ Auto-mapping error: {str(e)}")
-                        st.exception(e)
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #3b82f6; margin: 0;">{len(df):,}</h3>
+                    <p style="margin: 0; color: #64748b;">Total Rows</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col2:
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #10b981; margin: 0;">{len(df.columns)}</h3>
+                    <p style="margin: 0; color: #64748b;">Columns</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col3:
+                numeric_cols = len(df.select_dtypes(include=['number']).columns)
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #f59e0b; margin: 0;">{numeric_cols}</h3>
+                    <p style="margin: 0; color: #64748b;">Numeric</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col4:
+                text_cols = len(df.select_dtypes(include=['object']).columns)
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #8b5cf6; margin: 0;">{text_cols}</h3>
+                    <p style="margin: 0; color: #64748b;">Text</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            # Enhanced data preview
+            st.markdown("### 📊 Data Preview")
+            with st.expander("👁️ View Sample Data", expanded=True):
+                st.dataframe(
+                    df.head(10), 
+                    use_container_width=True,
+                    height=300
+                )
+            
+            # Enhanced Auto-mapper section
+            st.markdown("---")
+            st.markdown("## 🤖 Step 2: Smart Field Mapping")
+            
+            # Auto-mapper with better layout
+            auto_container = st.container()
+            with auto_container:
+                col1, col2, col3 = st.columns([1, 1, 1])
+                
+                with col1:
+                    if st.button("🚀 Auto-Suggest Mappings", type="primary", use_container_width=True, help="Analyze your data and suggest field mappings"):
+                        try:
+                            # Create auto-mapper and get suggestions
+                            with st.spinner("Analyzing your data..."):
+                                auto_mapper = AutoMapper(df)
+                                suggestions = auto_mapper.auto_suggest_mappings()
+                                confidence_scores = auto_mapper.get_confidence_score(suggestions)
+                                explanations = auto_mapper.get_mapping_explanations(suggestions)
+                            
+                            # Store in session state
+                            st.session_state.auto_suggestions = suggestions
+                            st.session_state.auto_confidence = confidence_scores
+                            st.session_state.auto_explanations = explanations
+                            
+                            st.success(f"✅ Auto-mapped {len(suggestions)} fields!")
+                            
+                            # Debug info
+                            st.info(f"🔍 Debug: Found {len(suggestions)} mappings, stored in session state")
+                            
+                        except Exception as e:
+                            st.error(f"❌ Auto-mapping error: {str(e)}")
+                            st.exception(e)
             
             with col2:
                 if st.button("📋 Apply Auto-Suggestions", use_container_width=True):
@@ -767,11 +975,27 @@ def main():
             if 'custom_field_manager' not in st.session_state:
                 st.session_state.custom_field_manager = CustomFieldManager()
             
-            # Create tabs for different field types
-            tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔴 Required Fields", "🟡 Conditional Fields", "🟢 Optional Fields", "⚙️ Constants", "🔧 Custom Fields"])
+            # Enhanced field mapping section
+            st.markdown("---")
+            st.markdown("## 🎯 Step 3: Field Mapping Configuration")
+            st.markdown("Map your CSV columns to MiFIR RTS 22 fields for regulatory compliance")
+            
+            # Create enhanced tabs for different field types
+            tab1, tab2, tab3, tab4, tab5 = st.tabs([
+                "🔴 Required Fields", 
+                "🟡 Conditional Fields", 
+                "🟢 Optional Fields", 
+                "⚙️ Constants", 
+                "🔧 Custom Fields"
+            ])
             
             with tab1:
-                st.markdown("**Required MiFIR Fields** - These must be mapped or provided as constants")
+                st.markdown("""
+                <div class="field-section">
+                    <div class="field-header">🔴 Required MiFIR Fields</div>
+                    <div class="field-description">These fields are mandatory for MiFIR RTS 22 compliance and must be mapped or provided as constants</div>
+                </div>
+                """, unsafe_allow_html=True)
                 
                 # Standard required fields
                 required_fields = get_required_fields()
@@ -1332,19 +1556,30 @@ def main():
                         sample_values = df[col].dropna().unique()[:3]
                         st.write(f"- `{col}`: {', '.join(str(v) for v in sample_values)}")
             
-            # Validation and Generation
+            # Enhanced validation and generation section
             st.markdown("---")
-            st.subheader("🚀 Generate MiFIR XML")
+            st.markdown("## 🚀 Step 4: XML Generation & Validation")
+            
+            # Validation status with enhanced display
+            st.markdown("""
+            <div class="field-section">
+                <div class="field-header">📋 Validation Status</div>
+                <div class="field-description">Review field mappings and generate MiFIR compliant XML</div>
+            </div>
+            """, unsafe_allow_html=True)
             
             # Check required field mappings (including custom required fields)
             required_fields = get_required_fields()
             missing_mappings = []
+            mapped_fields = []
             
             # Check standard required fields
             for field in required_fields:
                 mapping = st.session_state.field_mappings.get(field.name)
                 if not mapping or mapping == "None":
                     missing_mappings.append(field.name)
+                else:
+                    mapped_fields.append(field.name)
             
             # Check custom required fields
             custom_fields = st.session_state.custom_field_manager.get_all_custom_fields()
@@ -1353,27 +1588,79 @@ def main():
                     mapping = st.session_state.field_mappings.get(custom_field.name)
                     if not mapping or mapping == "None":
                         missing_mappings.append(f"{custom_field.name} (custom)")
+                    else:
+                        mapped_fields.append(f"{custom_field.name} (custom)")
             
+            # Enhanced status display
+            col1, col2, col3, col4 = st.columns(4)
+            
+            with col1:
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #10b981; margin: 0;">{len(mapped_fields)}</h3>
+                    <p style="margin: 0; color: #64748b;">Mapped Fields</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col2:
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #f59e0b; margin: 0;">{len(missing_mappings)}</h3>
+                    <p style="margin: 0; color: #64748b;">Missing Fields</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col3:
+                total_custom = len(custom_fields)
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #8b5cf6; margin: 0;">{total_custom}</h3>
+                    <p style="margin: 0; color: #64748b;">Custom Fields</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            with col4:
+                total_constants = len(st.session_state.get('constants', {}))
+                st.markdown(f"""
+                <div class="metric-card">
+                    <h3 style="color: #3b82f6; margin: 0;">{total_constants}</h3>
+                    <p style="margin: 0; color: #64748b;">Constants</p>
+                </div>
+                """, unsafe_allow_html=True)
+            
+            # Status message
             if missing_mappings:
-                st.warning(f"⚠️ Missing recommended field mappings: {', '.join(missing_mappings)}")
-                st.info("💡 You can still generate XML - missing fields will use defaults or be empty")
+                st.markdown(f"""
+                <div class="status-card warning-card">
+                    <h4>⚠️ Missing Field Mappings</h4>
+                    <p>Fields not mapped: {', '.join(missing_mappings[:5])}{'...' if len(missing_mappings) > 5 else ''}</p>
+                    <p><em>You can still generate XML - missing fields will use defaults or be empty</em></p>
+                </div>
+                """, unsafe_allow_html=True)
             else:
-                st.success("✅ All required fields are mapped!")
+                st.markdown("""
+                <div class="status-card success-card">
+                    <h4>✅ All Required Fields Mapped!</h4>
+                    <p>Your configuration is ready for XML generation</p>
+                </div>
+                """, unsafe_allow_html=True)
             
-            # Generate buttons (always enabled)
+            # Enhanced generation buttons
+            st.markdown("### 🎯 Generate XML Output")
+            
             col1, col2, col3 = st.columns([1, 1, 1])
             
             with col1:
                 generate_button = st.button(
-                    "🚀 Generate MiFIR XML", 
+                    "🚀 Generate Full MiFIR XML", 
                     type="primary", 
                     use_container_width=True,
-                    help="Generate full MiFIR XML with standard + custom fields"
+                    help="Generate complete MiFIR RTS 22 compliant XML with all mapped fields"
                 )
             
             with col2:
                 custom_only_button = st.button(
-                    "🔧 Generate Custom Fields Only XML",
+                    "🔧 Custom Fields Only XML",
                     use_container_width=True,
                     help="Generate XML using only your custom fields"
                 )
@@ -1401,7 +1688,91 @@ def main():
                     
                     st.success("✅ MiFIR compliant XML generated successfully!")
                     
+                    # Add data validation
+                    st.markdown("### 🔍 Data Integrity Validation")
+                    
+                    with st.spinner("Validating data integrity between source and XML..."):
+                        validator = XMLDataValidator()
+                        validation_result = validator.validate_data_integrity(
+                            df, 
+                            xml_content, 
+                            st.session_state.field_mappings, 
+                            st.session_state.constants
+                        )
+                    
+                    # Display validation results
+                    if validation_result["success"]:
+                        st.success(f"✅ Validation passed! {validation_result['success_rate']:.1f}% data integrity")
+                    else:
+                        st.warning(f"⚠️ Validation completed with issues. {validation_result['success_rate']:.1f}% data integrity")
+                    
+                    # Validation metrics
+                    val_col1, val_col2, val_col3, val_col4 = st.columns(4)
+                    
+                    with val_col1:
+                        st.markdown(f"""
+                        <div class="metric-card">
+                            <h3 style="color: #10b981; margin: 0;">{validation_result['passed_checks']}</h3>
+                            <p style="margin: 0; color: #64748b;">Passed Checks</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                    
+                    with val_col2:
+                        st.markdown(f"""
+                        <div class="metric-card">
+                            <h3 style="color: #ef4444; margin: 0;">{validation_result['failed_checks']}</h3>
+                            <p style="margin: 0; color: #64748b;">Failed Checks</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                    
+                    with val_col3:
+                        st.markdown(f"""
+                        <div class="metric-card">
+                            <h3 style="color: #3b82f6; margin: 0;">{validation_result['success_rate']:.1f}%</h3>
+                            <p style="margin: 0; color: #64748b;">Success Rate</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                    
+                    with val_col4:
+                        st.markdown(f"""
+                        <div class="metric-card">
+                            <h3 style="color: #8b5cf6; margin: 0;">{validation_result['total_checks']}</h3>
+                            <p style="margin: 0; color: #64748b;">Total Checks</p>
+                        </div>
+                        """, unsafe_allow_html=True)
+                    
+                    # Detailed validation results
+                    if validation_result["validation_results"]:
+                        with st.expander("🔍 Detailed Validation Results", expanded=False):
+                            validation_df = pd.DataFrame(validation_result["validation_results"])
+                            
+                            # Style the dataframe
+                            def style_validation(val):
+                                if "✅" in str(val):
+                                    return 'background-color: #f0fdf4; color: #15803d'
+                                elif "❌" in str(val):
+                                    return 'background-color: #fef2f2; color: #dc2626'
+                                return ''
+                            
+                            styled_df = validation_df.style.applymap(style_validation, subset=['status'])
+                            st.dataframe(styled_df, use_container_width=True)
+                    
+                    # Show errors if any
+                    if validation_result["errors"]:
+                        with st.expander("❌ Validation Errors", expanded=True):
+                            for error in validation_result["errors"]:
+                                st.error(error)
+                    
+                    # Show warnings if any
+                    if validation_result["warnings"]:
+                        with st.expander("⚠️ Validation Warnings", expanded=False):
+                            for warning in validation_result["warnings"]:
+                                st.warning(warning)
+                    
+                    st.markdown("---")
+                    
                     # Show statistics
+                    st.markdown("### 📊 Generation Statistics")
                     col1, col2, col3, col4 = st.columns(4)
                     with col1:
                         st.metric("Transactions", len(df))
@@ -1464,6 +1835,67 @@ def main():
                         
                         st.success("✅ Custom fields only XML generated successfully!")
                         
+                        # Add custom fields validation
+                        st.markdown("### 🔍 Custom Fields Data Validation")
+                        
+                        with st.spinner("Validating custom fields data integrity..."):
+                            custom_validator = XMLDataValidator()
+                            custom_validation_result = custom_validator.validate_data_integrity(
+                                df, 
+                                custom_xml_content, 
+                                {field.name: st.session_state.field_mappings.get(field.name, "None") 
+                                 for field in custom_fields if field.name in st.session_state.field_mappings}, 
+                                st.session_state.constants
+                            )
+                        
+                        # Display custom validation results
+                        if custom_validation_result["success"]:
+                            st.success(f"✅ Custom fields validation passed! {custom_validation_result['success_rate']:.1f}% data integrity")
+                        else:
+                            st.warning(f"⚠️ Custom fields validation completed with issues. {custom_validation_result['success_rate']:.1f}% data integrity")
+                        
+                        # Custom validation metrics
+                        cval_col1, cval_col2, cval_col3, cval_col4 = st.columns(4)
+                        
+                        with cval_col1:
+                            st.markdown(f"""
+                            <div class="metric-card">
+                                <h3 style="color: #10b981; margin: 0;">{custom_validation_result['passed_checks']}</h3>
+                                <p style="margin: 0; color: #64748b;">Passed Checks</p>
+                            </div>
+                            """, unsafe_allow_html=True)
+                        
+                        with cval_col2:
+                            st.markdown(f"""
+                            <div class="metric-card">
+                                <h3 style="color: #ef4444; margin: 0;">{custom_validation_result['failed_checks']}</h3>
+                                <p style="margin: 0; color: #64748b;">Failed Checks</p>
+                            </div>
+                            """, unsafe_allow_html=True)
+                        
+                        with cval_col3:
+                            st.markdown(f"""
+                            <div class="metric-card">
+                                <h3 style="color: #3b82f6; margin: 0;">{custom_validation_result['success_rate']:.1f}%</h3>
+                                <p style="margin: 0; color: #64748b;">Success Rate</p>
+                            </div>
+                            """, unsafe_allow_html=True)
+                        
+                        with cval_col4:
+                            st.markdown(f"""
+                            <div class="metric-card">
+                                <h3 style="color: #8b5cf6; margin: 0;">{custom_validation_result['total_checks']}</h3>
+                                <p style="margin: 0; color: #64748b;">Total Checks</p>
+                            </div>
+                            """, unsafe_allow_html=True)
+                        
+                        if custom_validation_result["validation_results"]:
+                            with st.expander("🔍 Custom Fields Validation Details", expanded=False):
+                                custom_validation_df = pd.DataFrame(custom_validation_result["validation_results"])
+                                st.dataframe(custom_validation_df, use_container_width=True)
+                        
+                        st.markdown("---")
+                        
                         # Show statistics
                         col1, col2, col3, col4 = st.columns(4)
                         with col1:
@@ -1518,7 +1950,43 @@ def main():
             st.error(f"❌ Error reading file: {str(e)}")
     
     else:
-        st.info("👆 Upload a CSV or Excel file to begin mapping")
+        # Enhanced welcome section for new users
+        st.markdown("""
+        <div class="field-section">
+            <div class="field-header">👋 Welcome to MiFIR RTS 22 Mapper</div>
+            <div class="field-description">Upload your trading data to get started with professional MiFIR compliance reporting</div>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        # Quick start guide for new users
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            st.markdown("""
+            <div class="metric-card">
+                <h4 style="color: #3b82f6; margin: 0;">📂 Step 1</h4>
+                <p style="margin: 0.5rem 0; color: #1e293b; font-weight: 600;">Upload Data</p>
+                <p style="margin: 0; color: #64748b; font-size: 0.9rem;">CSV or Excel files with transaction details</p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with col2:
+            st.markdown("""
+            <div class="metric-card">
+                <h4 style="color: #10b981; margin: 0;">🔗 Step 2</h4>
+                <p style="margin: 0.5rem 0; color: #1e293b; font-weight: 600;">Map Fields</p>
+                <p style="margin: 0; color: #64748b; font-size: 0.9rem;">Use auto-mapper or manual field mapping</p>
+            </div>
+            """, unsafe_allow_html=True)
+        
+        with col3:
+            st.markdown("""
+            <div class="metric-card">
+                <h4 style="color: #f59e0b; margin: 0;">🚀 Step 3</h4>
+                <p style="margin: 0.5rem 0; color: #1e293b; font-weight: 600;">Generate XML</p>
+                <p style="margin: 0; color: #64748b; font-size: 0.9rem;">Download compliant auth.016.001.01 XML</p>
+            </div>
+            """, unsafe_allow_html=True)
         
         # Show information about MiFIR fields
         st.subheader("ℹ️ About MiFIR RTS 22 Fields")
@@ -1639,6 +2107,18 @@ def main():
         
         # Add status indicator
         st.success("🎉 **MiFIR RTS 22 Mapper Ready!** Upload your CSV/Excel file above to begin mapping.")
+
+    # Professional footer
+    st.markdown("---")
+    st.markdown("""
+    <div style="text-align: center; padding: 2rem; background: #f8fafc; border-radius: 10px; margin-top: 2rem;">
+        <h4 style="color: #1e293b; margin-bottom: 1rem;">🏦 MiFIR RTS 22 Mapper</h4>
+        <p style="color: #64748b; margin-bottom: 0.5rem;">Professional transaction reporting for regulatory compliance</p>
+        <p style="color: #94a3b8; font-size: 0.9rem; margin: 0;">
+            Generates auth.016.001.01 XML • ESMAUG Schema Compliant • Production Ready
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
 if __name__ == "__main__":
     main()
